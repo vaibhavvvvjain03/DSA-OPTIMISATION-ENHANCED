@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Traffic Congestion Predictor</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;900&family=JetBrains+Mono:wght@400;700&display=swap');
+*{margin:0;padding:0;box-sizing:border-box;}
+:root{--bg:#0a1628;--bg2:#0d1f3c;--bg3:#111d35;--border:#1e3a5f;--gold:#f0c040;--red:#e74c3c;--green:#2ecc71;--blue:#4a9eff;--text:#e0e8ff;--muted:#7a9ab8;}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;padding:0 0 60px;}
+
+header{background:linear-gradient(90deg,var(--bg2),var(--bg3));border-bottom:1px solid var(--border);padding:18px 40px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 2px 20px rgba(0,0,0,.5);}
+header h1{font-size:17px;font-weight:700;color:var(--gold);}
+.api-status{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:6px;}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 6px var(--green);animation:blink 1.4s infinite;}
+@keyframes blink{0%,100%{opacity:1;}50%{opacity:.3;}}
+
+.container{max-width:1100px;margin:0 auto;padding:32px 24px;display:grid;grid-template-columns:320px 1fr;gap:28px;align-items:start;}
+@media(max-width:800px){.container{grid-template-columns:1fr;}}
+
+.card{background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:24px;}
+.card-title{font-size:13px;font-weight:700;color:var(--gold);margin-bottom:16px;display:flex;align-items:center;gap:8px;}
+
+label{display:block;font-size:11px;color:var(--muted);margin-bottom:6px;letter-spacing:.5px;text-transform:uppercase;}
+select{width:100%;background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:10px 12px;font-family:inherit;font-size:13px;margin-bottom:16px;cursor:pointer;}
+select:focus{outline:none;border-color:var(--gold);}
+select option{background:var(--bg2);}
+
+.btn{width:100%;background:linear-gradient(135deg,#1a3a5f,#0d2a4a);border:1px solid var(--blue);border-radius:10px;color:var(--blue);padding:11px;font-family:inherit;font-weight:700;font-size:13px;cursor:pointer;transition:all .2s;margin-bottom:10px;}
+.btn:hover{background:var(--blue);color:var(--bg);transform:translateY(-1px);}
+.btn.gold{border-color:var(--gold);color:var(--gold);}
+.btn.gold:hover{background:var(--gold);color:var(--bg);}
+.btn:disabled{opacity:.4;cursor:not-allowed;transform:none;}
+
+/* GAUGE */
+.gauge-wrap{display:flex;flex-direction:column;align-items:center;margin:20px 0 10px;}
+#gauge-svg{overflow:visible;}
+.gauge-value{font-size:28px;font-weight:900;font-family:'JetBrains Mono',monospace;color:var(--gold);text-align:center;margin-top:-10px;}
+.gauge-label{font-size:11px;color:var(--muted);text-align:center;margin-top:4px;}
+
+/* RESULT STATS */
+.stats-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px;}
+.stat-box{background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:10px;padding:12px 16px;}
+.stat-box .lbl{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;}
+.stat-box .val{font-size:18px;font-weight:700;font-family:'JetBrains Mono',monospace;margin-top:3px;}
+
+/* RECOMMENDATION BOX */
+.rec-box{border-radius:12px;padding:14px 18px;margin-top:16px;font-weight:700;font-size:14px;text-align:center;border:1px solid transparent;transition:all .4s;}
+.rec-box.PROCEED{background:rgba(46,204,113,.12);border-color:var(--green);color:var(--green);}
+.rec-box.CAUTION{background:rgba(243,156,18,.12);border-color:#f39c12;color:#f39c12;}
+.rec-box.AVOID  {background:rgba(231,76,60,.12);border-color:var(--red);color:var(--red);}
+
+/* SPARKLINE */
+.spark-wrap{margin-top:20px;}
+.spark-title{font-size:12px;color:var(--muted);margin-bottom:8px;}
+#sparkline{width:100%;overflow:visible;}
+.hour-labels{display:flex;justify-content:space-between;font-size:9px;color:var(--muted);margin-top:3px;padding:0 2px;}
+
+/* HEATMAP TABLE */
+.heatmap-table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px;}
+.heatmap-table th{padding:8px 10px;text-align:left;color:var(--muted);border-bottom:1px solid var(--border);font-weight:600;}
+.heatmap-table td{padding:8px 10px;border-bottom:1px solid rgba(30,58,95,.4);font-family:'JetBrains Mono',monospace;}
+.heatmap-table tr:last-child td{border-bottom:none;}
+.pill{display:inline-block;padding:2px 8px;border-radius:20px;font-size:10px;font-weight:700;}
+.pill.PROCEED{background:rgba(46,204,113,.15);color:var(--green);}
+.pill.CAUTION{background:rgba(243,156,18,.15);color:#f39c12;}
+.pill.AVOID  {background:rgba(231,76,60,.15);color:var(--red);}
+.factor-bar{display:inline-block;height:6px;border-radius:3px;margin-left:6px;vertical-align:middle;}
+
+.placeholder{color:var(--muted);font-size:13px;text-align:center;padding:32px 0;}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🚦 Traffic Congestion Predictor — Bangalore</h1>
+  <div class="api-status">
+    <div class="dot"></div>
+    <span id="api-label">Checking API…</span>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- LEFT PANEL: Controls + Gauge + Result -->
+  <div>
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-title">🔍 Edge Selector</div>
+
+      <label>From Node</label>
+      <select id="sel-from"></select>
+
+      <label>To Node</label>
+      <select id="sel-to"></select>
+
+      <button class="btn gold" id="btn-predict">⚡ Predict Traffic</button>
+      <button class="btn" id="btn-best-time">🕐 Best Travel Time</button>
+      <button class="btn" id="btn-heatmap">🗺️ Load Full Heatmap</button>
+    </div>
+
+    <!-- GAUGE -->
+    <div class="card" id="result-card">
+      <div class="card-title">📊 Prediction Result</div>
+      <div id="result-placeholder" class="placeholder">Select an edge and click Predict</div>
+
+      <div id="result-body" style="display:none;">
+        <div class="gauge-wrap">
+          <svg id="gauge-svg" width="200" height="115" viewBox="0 0 200 115">
+            <!-- Track arc -->
+            <path id="gauge-track" d="" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="14" stroke-linecap="round"/>
+            <!-- Value arc -->
+            <path id="gauge-fill"  d="" fill="none" stroke="#f0c040"               stroke-width="14" stroke-linecap="round"/>
+            <!-- Needle -->
+            <line id="gauge-needle" x1="100" y1="100" x2="100" y2="30"
+                  stroke="white" stroke-width="2" stroke-linecap="round"
+                  style="transform-origin:100px 100px;transition:transform .7s cubic-bezier(.4,0,.2,1);"/>
+            <circle cx="100" cy="100" r="5" fill="white"/>
+            <!-- Min / Max labels -->
+            <text x="20"  y="112" fill="#7a9ab8" font-size="9" font-family="Inter">1.0</text>
+            <text x="170" y="112" fill="#7a9ab8" font-size="9" font-family="Inter">3.0</text>
+          </svg>
+          <div class="gauge-value" id="gauge-num">—</div>
+          <div class="gauge-label">Traffic Factor (1.0 = free · 3.0 = gridlock)</div>
+        </div>
+
+        <div class="stats-row">
+          <div class="stat-box">
+            <div class="lbl">Predicted Next</div>
+            <div class="val" id="res-next" style="color:var(--blue)">—</div>
+          </div>
+          <div class="stat-box">
+            <div class="lbl">Trend</div>
+            <div class="val" id="res-trend" style="font-size:13px;">—</div>
+          </div>
+          <div class="stat-box">
+            <div class="lbl">Confidence</div>
+            <div class="val" id="res-conf" style="font-size:13px;">—</div>
+          </div>
+          <div class="stat-box">
+            <div class="lbl">Best Window</div>
+            <div class="val" id="res-window" style="font-size:13px;color:var(--gold);">—</div>
+          </div>
+        </div>
+
+        <div class="rec-box" id="rec-box">—</div>
+
+        <!-- 24-hour sparkline -->
+        <div class="spark-wrap" id="spark-section" style="display:none;">
+          <div class="spark-title">24-Hour Traffic Pattern</div>
+          <svg id="sparkline" height="60" viewBox="0 0 400 60" preserveAspectRatio="none"></svg>
+          <div class="hour-labels">
+            <span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>23h</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL: Heatmap table -->
+  <div class="card">
+    <div class="card-title">🌡️ Network Heatmap</div>
+    <div id="heatmap-body"><div class="placeholder">Click "Load Full Heatmap" to see all edges</div></div>
+  </div>
+
+</div>
+
+<script>
+// ── CONFIG ──────────────────────────────────────────────────────────
+const API = 'http://localhost:5001';
+
+const NODES = [
+  "Koramangala","Indiranagar","Whitefield","Electronic City",
+  "Jayanagar","MG Road","HSR Layout","Marathahalli",
+  "Hebbal","Yeshwanthpur","Banashankari","Rajajinagar"
+];
+
+// Fallback: purely client-side predictor when API is offline
+const HOURLY_BASE = [1.1,1.0,1.0,1.0,1.1,1.3,1.6,2.1,2.7,2.8,2.5,2.0,
+                     1.8,1.7,1.6,1.7,1.9,2.6,2.8,2.7,2.2,1.8,1.5,1.2];
+
+let apiOnline = false;
+
+// ── POPULATE SELECTS ────────────────────────────────────────────────
+const selFrom = document.getElementById('sel-from');
+const selTo   = document.getElementById('sel-to');
+NODES.forEach(n => {
+  selFrom.innerHTML += `<option value="${n}">${n}</option>`;
+  selTo.innerHTML   += `<option value="${n}">${n}</option>`;
+});
+selTo.selectedIndex = 1;
+
+// ── API CHECK ───────────────────────────────────────────────────────
+async function checkApi() {
+  try {
+    const r = await fetch(`${API}/api/heatmap`, {signal: AbortSignal.timeout(2000)});
+    apiOnline = r.ok;
+  } catch { apiOnline = false; }
+  const lbl = document.getElementById('api-label');
+  lbl.textContent = apiOnline ? 'API Online (port 5001)' : 'Offline — using local simulation';
+  lbl.style.color = apiOnline ? 'var(--green)' : 'var(--muted)';
+  document.querySelector('.dot').style.background = apiOnline ? 'var(--green)' : '#888';
+}
+checkApi();
+
+// ── LOCAL SIMULATION (no API) ───────────────────────────────────────
+function localFactor(hour) {
+  const base = HOURLY_BASE[hour ?? new Date().getHours()];
+  return Math.max(1.0, Math.min(3.0, base * (0.85 + Math.random() * 0.3)));
+}
+function localPredict(from, to) {
+  const h = new Date().getHours();
+  const cur = +localFactor(h).toFixed(4);
+  const prev = +localFactor((h - 1 + 24) % 24).toFixed(4);
+  const trend = cur > prev + 0.15 ? 'INCREASING' : cur < prev - 0.15 ? 'DECREASING' : 'STABLE';
+  const rec   = cur >= 2.3 ? 'AVOID' : cur >= 1.6 ? 'CAUTION' : 'PROCEED';
+  const bestH = HOURLY_BASE.indexOf(Math.min(...HOURLY_BASE));
+  return {
+    edge: `${from} → ${to}`,
+    current_factor: cur,
+    predicted_next: +((cur + prev) / 2).toFixed(4),
+    trend, recommendation: rec,
+    best_time_window: bestH < 12 ? 'Morning' : bestH < 17 ? 'Afternoon' : bestH < 21 ? 'Evening' : 'Night',
+    confidence: 'Medium', window_size: 8
+  };
+}
+function localSimulateDay(from, to) {
+  return Array.from({length:24}, (_,h) => ({
+    hour: h, label: `${String(h).padStart(2,'0')}:00`,
+    factor: +localFactor(h).toFixed(3),
+    trend: 'STABLE', recommendation: localFactor(h) >= 2.3 ? 'AVOID' : localFactor(h) >= 1.6 ? 'CAUTION' : 'PROCEED'
+  }));
+}
+function localHeatmap() {
+  const edges = [
+    ["Koramangala","Indiranagar"],["Koramangala","HSR Layout"],["Koramangala","Jayanagar"],
+    ["Indiranagar","MG Road"],["Indiranagar","Whitefield"],["Indiranagar","Marathahalli"],
+    ["Whitefield","Marathahalli"],["Electronic City","HSR Layout"],["Jayanagar","Banashankari"],
+    ["MG Road","Hebbal"],["MG Road","Rajajinagar"],["MG Road","Yeshwanthpur"],
+    ["HSR Layout","Marathahalli"],["Hebbal","Yeshwanthpur"],["Yeshwanthpur","Rajajinagar"]
+  ];
+  return edges.map(([u,v]) => localPredict(u,v));
+}
+function localBestTime(from, to) {
+  const factors = HOURLY_BASE.map(b => +(b * (0.9 + Math.random()*0.2)).toFixed(3));
+  const bestH   = factors.indexOf(Math.min(...factors));
+  const worstH  = factors.indexOf(Math.max(...factors));
+  return { edge:`${from}→${to}`, best_hour:bestH, best_factor:factors[bestH],
+           worst_hour:worstH, worst_factor:factors[worstH], hourly_factors:factors,
+           best_window: bestH<12?'Morning':bestH<17?'Afternoon':bestH<21?'Evening':'Night' };
+}
+
+// ── GAUGE ───────────────────────────────────────────────────────────
+function arcPath(cx,cy,r,startDeg,endDeg) {
+  const s = (startDeg-90)*Math.PI/180, e = (endDeg-90)*Math.PI/180;
+  const x1=cx+r*Math.cos(s), y1=cy+r*Math.sin(s);
+  const x2=cx+r*Math.cos(e), y2=cy+r*Math.sin(e);
+  const large = (endDeg-startDeg) > 180 ? 1 : 0;
+  return `M${x1},${y1} A${r},${r} 0 ${large} 1 ${x2},${y2}`;
+}
+const CX=100, CY=100, R=80, START=-90, RANGE=180; // -90 deg to +90 deg
+document.getElementById('gauge-track').setAttribute('d', arcPath(CX,CY,R,START,START+RANGE));
+
+function updateGauge(factor) {
+  const pct    = (factor - 1.0) / 2.0;                    // 0..1
+  const endDeg = START + pct * RANGE;
+  const color  = factor < 1.6 ? '#2ecc71' : factor < 2.3 ? '#f39c12' : '#e74c3c';
+  const fill   = document.getElementById('gauge-fill');
+  fill.setAttribute('d', arcPath(CX,CY,R,START,endDeg));
+  fill.setAttribute('stroke', color);
+  // Needle angle
+  const needleDeg = START + pct * RANGE;
+  document.getElementById('gauge-needle').style.transform = `rotate(${needleDeg}deg)`;
+  document.getElementById('gauge-num').textContent = factor.toFixed(3);
+  document.getElementById('gauge-num').style.color = color;
+}
+
+// ── SPARKLINE (pure SVG) ────────────────────────────────────────────
+function drawSparkline(hours) {
+  const W=400, H=55, pad=5;
+  const vals = hours.map(h => h.factor);
+  const mn=1.0, mx=3.0;
+  const toX = i  => pad + (i/(vals.length-1)) * (W-2*pad);
+  const toY = v  => H - pad - ((v-mn)/(mx-mn)) * (H-2*pad);
+
+  // Gradient fill path (close below)
+  const pts  = vals.map((v,i) => `${toX(i)},${toY(v)}`).join(' L');
+  const last = toX(vals.length-1);
+  const first= toX(0);
+  const fillPath = `M${first},${H} L${pts.replace(' L',` L`)} L${last},${H} Z`;
+  // Line
+  const linePath = `M${vals.map((v,i) => `${toX(i)},${toY(v)}`).join(' L')}`;
+
+  const svg = document.getElementById('sparkline');
+  svg.innerHTML = `
+    <defs>
+      <linearGradient id="sg" x1="0" x2="0" y1="0" y2="1">
+        <stop offset="0%"   stop-color="#f0c040" stop-opacity=".35"/>
+        <stop offset="100%" stop-color="#f0c040" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+    <path d="${fillPath}" fill="url(#sg)"/>
+    <path d="${linePath}" fill="none" stroke="#f0c040" stroke-width="2" stroke-linejoin="round"/>
+    ${vals.map((v,i) => {
+      const c = v<1.6?'#2ecc71':v<2.3?'#f39c12':'#e74c3c';
+      return `<circle cx="${toX(i)}" cy="${toY(v)}" r="3" fill="${c}" opacity=".85"/>`;
+    }).join('')}
+    <!-- Rush-hour regions -->
+    <rect x="${toX(8)}" y="${pad}" width="${toX(10)-toX(8)}" height="${H-2*pad}" fill="rgba(231,76,60,.07)" rx="2"/>
+    <rect x="${toX(17)}" y="${pad}" width="${toX(19)-toX(17)}" height="${H-2*pad}" fill="rgba(231,76,60,.07)" rx="2"/>
+  `;
+  document.getElementById('spark-section').style.display = 'block';
+}
+
+// ── SHOW RESULT ─────────────────────────────────────────────────────
+function showResult(data) {
+  document.getElementById('result-placeholder').style.display = 'none';
+  document.getElementById('result-body').style.display = 'block';
+
+  updateGauge(data.current_factor);
+  document.getElementById('res-next').textContent   = data.predicted_next.toFixed(3);
+  document.getElementById('res-trend').textContent  = data.trend;
+  document.getElementById('res-conf').textContent   = data.confidence;
+  document.getElementById('res-window').textContent = data.best_time_window;
+
+  const rec = document.getElementById('rec-box');
+  const icons = {PROCEED:'✅ PROCEED — Road is clear', CAUTION:'⚠️ CAUTION — Drive carefully', AVOID:'🚫 AVOID — Severe congestion'};
+  rec.textContent  = icons[data.recommendation] || data.recommendation;
+  rec.className    = `rec-box ${data.recommendation}`;
+}
+
+// ── PREDICT ─────────────────────────────────────────────────────────
+document.getElementById('btn-predict').addEventListener('click', async () => {
+  const from = selFrom.value, to = selTo.value;
+  if (from === to) { alert('Please select different nodes.'); return; }
+
+  let data;
+  if (apiOnline) {
+    const r = await fetch(`${API}/api/predict?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+    data = await r.json();
+  } else {
+    data = localPredict(from, to);
+  }
+  showResult(data);
+
+  // Also load sparkline
+  let dayData;
+  if (apiOnline) {
+    const r2 = await fetch(`${API}/api/simulate-day?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+    const j2  = await r2.json();
+    dayData = j2.hours;
+  } else {
+    dayData = localSimulateDay(from, to);
+  }
+  drawSparkline(dayData);
+});
+
+// ── BEST TIME ────────────────────────────────────────────────────────
+document.getElementById('btn-best-time').addEventListener('click', async () => {
+  const from = selFrom.value, to = selTo.value;
+  let data;
+  if (apiOnline) {
+    const r = await fetch(`${API}/api/best-time?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+    data = await r.json();
+  } else {
+    data = localBestTime(from, to);
+  }
+
+  showResult({
+    current_factor:  data.best_factor,
+    predicted_next:  data.best_factor,
+    trend:           'STABLE',
+    recommendation:  'PROCEED',
+    best_time_window: data.best_window,
+    confidence:      'High'
+  });
+
+  if (data.hourly_factors) drawSparkline(data.hourly_factors.map((f,i)=>({hour:i,factor:f})));
+
+  alert(`Best travel time: ${String(data.best_hour).padStart(2,'0')}:00 (factor ${data.best_factor})\nWorst: ${String(data.worst_hour).padStart(2,'0')}:00 (factor ${data.worst_factor})`);
+});
+
+// ── HEATMAP ──────────────────────────────────────────────────────────
+document.getElementById('btn-heatmap').addEventListener('click', async () => {
+  let edges;
+  if (apiOnline) {
+    const r = await fetch(`${API}/api/heatmap`);
+    const j = await r.json();
+    edges = j.edges;
+  } else {
+    edges = localHeatmap();
+  }
+
+  const tbody = edges.map(e => {
+    const pct   = ((e.current_factor - 1.0) / 2.0 * 100).toFixed(0);
+    const color = e.recommendation === 'PROCEED' ? '#2ecc71' : e.recommendation === 'CAUTION' ? '#f39c12' : '#e74c3c';
+    return `<tr>
+      <td style="color:var(--text)">${e.edge}</td>
+      <td>${e.current_factor.toFixed(3)}
+        <span class="factor-bar" style="width:${pct}px;background:${color};"></span>
+      </td>
+      <td><span class="pill ${e.recommendation}">${e.recommendation}</span></td>
+      <td style="color:var(--muted);font-size:11px;">${e.trend}</td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('heatmap-body').innerHTML = `
+    <table class="heatmap-table">
+      <thead><tr>
+        <th>Edge</th><th>Factor</th><th>Status</th><th>Trend</th>
+      </tr></thead>
+      <tbody>${tbody}</tbody>
+    </table>`;
+});
+</script>
+</body>
+</html>

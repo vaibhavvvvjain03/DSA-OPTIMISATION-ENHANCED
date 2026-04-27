@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bangalore Live Delivery Route Map</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Inter', sans-serif;
+    background: #0a1628;
+    color: #e0e8ff;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ── TOP BAR ── */
+  #topbar {
+    background: linear-gradient(90deg, #0d1f3c 0%, #111d35 100%);
+    border-bottom: 1px solid #1e3a5f;
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-shrink: 0;
+    z-index: 1001;
+    box-shadow: 0 2px 20px rgba(0,0,0,0.5);
+  }
+
+  #topbar h1 {
+    font-size: 16px;
+    font-weight: 700;
+    color: #f0c040;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+  }
+
+  /* Legend */
+  #legend {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    font-size: 12px;
+    flex-wrap: wrap;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #a8bcd8;
+  }
+
+  .legend-dot {
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .legend-line {
+    width: 22px; height: 3px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+
+  /* Controls */
+  #controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  button {
+    cursor: pointer;
+    border: none;
+    border-radius: 8px;
+    font-family: 'Inter', sans-serif;
+    font-weight: 600;
+    font-size: 12px;
+    padding: 8px 16px;
+    transition: all 0.2s ease;
+  }
+
+  #btn-traffic {
+    background: linear-gradient(135deg, #c0392b, #e74c3c);
+    color: #fff;
+    box-shadow: 0 0 14px rgba(231,76,60,0.35);
+  }
+  #btn-traffic:hover { transform: translateY(-1px); box-shadow: 0 0 20px rgba(231,76,60,0.5); }
+
+  #btn-reset {
+    background: linear-gradient(135deg, #1e3a5f, #2a4f7f);
+    color: #a8bcd8;
+    border: 1px solid #2a4f7f;
+  }
+  #btn-reset:hover { color: #f0c040; border-color: #f0c040; transform: translateY(-1px); }
+
+  /* ── MAP ── */
+  #map {
+    flex: 1;
+    width: 100%;
+  }
+
+  /* ── INFO PANEL ── */
+  #info-panel {
+    position: absolute;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(10, 22, 40, 0.92);
+    border: 1px solid #1e3a5f;
+    border-radius: 12px;
+    padding: 12px 24px;
+    font-size: 13px;
+    color: #a8bcd8;
+    z-index: 1000;
+    text-align: center;
+    backdrop-filter: blur(8px);
+    min-width: 280px;
+    transition: all 0.3s ease;
+    box-shadow: 0 4px 30px rgba(0,0,0,0.5);
+  }
+
+  #info-panel.highlight {
+    border-color: #f0c040;
+    color: #f0c040;
+    box-shadow: 0 4px 30px rgba(240,192,64,0.2);
+  }
+
+  #info-panel.rerouted {
+    border-color: #2ecc71;
+    color: #2ecc71;
+    box-shadow: 0 4px 30px rgba(46,204,113,0.2);
+  }
+
+  /* ── PULSE ANIMATION ── */
+  @keyframes pulse-ring {
+    0%   { r: 8;  opacity: 0.8; }
+    100% { r: 18; opacity: 0; }
+  }
+
+  /* Leaflet popup dark theme */
+  .leaflet-popup-content-wrapper {
+    background: #0d1f3c !important;
+    border: 1px solid #1e3a5f !important;
+    border-radius: 10px !important;
+    color: #e0e8ff !important;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.6) !important;
+  }
+  .leaflet-popup-tip { background: #0d1f3c !important; }
+  .leaflet-popup-content { font-family: 'Inter', sans-serif; font-size: 13px; line-height: 1.7; }
+  .popup-title { font-weight: 700; color: #f0c040; font-size: 14px; margin-bottom: 4px; }
+  .popup-stat { color: #a8bcd8; }
+  .popup-stat span { color: #e0e8ff; font-weight: 600; }
+
+  /* Animated dashes */
+  @keyframes dash-flow {
+    to { stroke-dashoffset: -20; }
+  }
+  .animated-route path {
+    animation: dash-flow 0.5s linear infinite;
+  }
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div id="topbar">
+  <h1>🚚 Bangalore Delivery Route Map</h1>
+
+  <div id="legend">
+    <div class="legend-item">
+      <div class="legend-dot" style="background:#f0c040; box-shadow:0 0 6px #f0c040;"></div>
+      <span>Depot Node</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-line" style="background:#3d7ab5; border-top: 2px dashed #4a9eff;"></div>
+      <span>🔵 Optimal Route</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-line" style="background:#e74c3c;"></div>
+      <span>🔴 Congested</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-line" style="background:#2ecc71;"></div>
+      <span>🟢 Rerouted</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-dot" style="background:#4a5568; border:1px solid #718096;"></div>
+      <span>⬜ Available</span>
+    </div>
+  </div>
+
+  <div id="controls">
+    <button id="btn-traffic">🚦 Simulate Traffic</button>
+    <button id="btn-reset">↺ Reset</button>
+  </div>
+</div>
+
+<!-- MAP -->
+<div id="map"></div>
+
+<!-- INFO PANEL -->
+<div id="info-panel">Click any two nodes to find the optimal route</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ══════════════════════════════════════════
+//  DATA
+// ══════════════════════════════════════════
+const NODES = {
+  "Koramangala":    [12.9352, 77.6245],
+  "Indiranagar":    [12.9784, 77.6408],
+  "Whitefield":     [12.9698, 77.7500],
+  "Electronic City":[12.8399, 77.6770],
+  "Jayanagar":      [12.9308, 77.5833],
+  "MG Road":        [12.9757, 77.6011],
+  "HSR Layout":     [12.9116, 77.6389],
+  "Marathahalli":   [12.9591, 77.6974],
+  "Hebbal":         [13.0350, 77.5970],
+  "Yeshwanthpur":   [13.0237, 77.5554],
+  "Banashankari":   [12.9255, 77.5468],
+  "Rajajinagar":    [12.9907, 77.5530],
+};
+
+// Adjacency list (undirected edges)
+const EDGES_DEF = [
+  ["Koramangala","Indiranagar"],
+  ["Koramangala","HSR Layout"],
+  ["Koramangala","Jayanagar"],
+  ["Koramangala","Electronic City"],
+  ["Indiranagar","MG Road"],
+  ["Indiranagar","Whitefield"],
+  ["Indiranagar","Marathahalli"],
+  ["Whitefield","Marathahalli"],
+  ["Whitefield","Electronic City"],
+  ["Electronic City","HSR Layout"],
+  ["Jayanagar","Banashankari"],
+  ["Jayanagar","HSR Layout"],
+  ["Jayanagar","MG Road"],
+  ["MG Road","Hebbal"],
+  ["MG Road","Rajajinagar"],
+  ["MG Road","Yeshwanthpur"],
+  ["HSR Layout","Marathahalli"],
+  ["Hebbal","Yeshwanthpur"],
+  ["Hebbal","Rajajinagar"],
+  ["Yeshwanthpur","Rajajinagar"],
+  ["Yeshwanthpur","Banashankari"],
+  ["Banashankari","Jayanagar"],
+  ["Marathahalli","Electronic City"],
+];
+
+// ══════════════════════════════════════════
+//  HELPERS
+// ══════════════════════════════════════════
+function haversine(a, b) {
+  const R = 6371, toRad = x => x * Math.PI / 180;
+  const dLat = toRad(b[0]-a[0]), dLon = toRad(b[1]-a[1]);
+  const s = Math.sin(dLat/2)**2 + Math.cos(toRad(a[0]))*Math.cos(toRad(b[0]))*Math.sin(dLon/2)**2;
+  return R * 2 * Math.asin(Math.sqrt(s));
+}
+
+function buildGraph(blockedEdges = []) {
+  const graph = {};
+  Object.keys(NODES).forEach(n => graph[n] = {});
+  EDGES_DEF.forEach(([u, v]) => {
+    const key = [u,v].sort().join('|');
+    if (blockedEdges.includes(key)) return;
+    const d = haversine(NODES[u], NODES[v]);
+    graph[u][v] = d;
+    graph[v][u] = d;
+  });
+  return graph;
+}
+
+function dijkstra(graph, src, dst) {
+  const dist = {}, prev = {}, visited = new Set();
+  Object.keys(graph).forEach(n => { dist[n] = Infinity; prev[n] = null; });
+  dist[src] = 0;
+  const pq = [[0, src]];
+
+  while (pq.length) {
+    pq.sort((a,b) => a[0]-b[0]);
+    const [d, u] = pq.shift();
+    if (visited.has(u)) continue;
+    visited.add(u);
+    if (u === dst) break;
+    for (const [v, w] of Object.entries(graph[u])) {
+      const nd = d + w;
+      if (nd < dist[v]) { dist[v] = nd; prev[v] = u; pq.push([nd, v]); }
+    }
+  }
+
+  if (dist[dst] === Infinity) return null;
+  const path = [];
+  let cur = dst;
+  while (cur) { path.unshift(cur); cur = prev[cur]; }
+  return { path, dist: dist[dst] };
+}
+
+// ══════════════════════════════════════════
+//  MAP INIT
+// ══════════════════════════════════════════
+const map = L.map('map', {
+  center: [12.9716, 77.6370],
+  zoom: 12,
+  zoomControl: true,
+});
+
+L.tileLayer(
+  'https://cartodb-basemaps-a.global.ssl.fastly.net/dark_all/{z}/{x}/{y}.png',
+  { attribution: '© OpenStreetMap © CartoDB', maxZoom: 19 }
+).addTo(map);
+
+// ══════════════════════════════════════════
+//  STATE
+// ══════════════════════════════════════════
+let selectedNodes = [];
+let congestedEdges = [];  // array of "A|B" keys
+let baseEdgeLayers = [];  // gray dotted base lines
+let congestedLayers = []; // red lines
+let routeLayer = null;
+let markers = {};
+
+// ══════════════════════════════════════════
+//  DRAW BASE GRAPH
+// ══════════════════════════════════════════
+function drawBaseGraph() {
+  baseEdgeLayers.forEach(l => map.removeLayer(l));
+  baseEdgeLayers = [];
+
+  EDGES_DEF.forEach(([u, v]) => {
+    const key = [u,v].sort().join('|');
+    if (congestedEdges.includes(key)) return; // congested drawn separately
+    const line = L.polyline([NODES[u], NODES[v]], {
+      color: '#2a4f7f',
+      weight: 1.5,
+      opacity: 0.5,
+      dashArray: '4 6',
+    }).addTo(map);
+    baseEdgeLayers.push(line);
+  });
+}
+
+// ══════════════════════════════════════════
+//  DRAW CONGESTED EDGES
+// ══════════════════════════════════════════
+function drawCongestedEdges() {
+  congestedLayers.forEach(l => map.removeLayer(l));
+  congestedLayers = [];
+
+  congestedEdges.forEach(key => {
+    const [u, v] = key.split('|');
+    if (!NODES[u] || !NODES[v]) return;
+    const line = L.polyline([NODES[u], NODES[v]], {
+      color: '#e74c3c',
+      weight: 4,
+      opacity: 0.9,
+    }).addTo(map);
+    line.bindTooltip('🔴 Congested', { permanent: false, direction: 'top' });
+    congestedLayers.push(line);
+  });
+}
+
+// ══════════════════════════════════════════
+//  DRAW ROUTE
+// ══════════════════════════════════════════
+function drawRoute(path, color = '#4a9eff', dashed = true) {
+  if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
+
+  const latlngs = path.map(n => NODES[n]);
+  const opts = {
+    color,
+    weight: 5,
+    opacity: 0.95,
+  };
+  if (dashed) opts.dashArray = '10 6';
+
+  routeLayer = L.polyline(latlngs, opts).addTo(map);
+
+  // Animate using repeated dashOffset CSS trick via canvas renderer isn't available directly;
+  // Use setInterval to animate dashOffset by re-creating with offset illusion
+  if (dashed) {
+    let offset = 0;
+    const animate = () => {
+      if (!routeLayer || !map.hasLayer(routeLayer)) return;
+      offset = (offset + 1) % 16;
+      routeLayer.setStyle({ dashOffset: String(-offset) });
+      requestAnimationFrame(animate);
+    };
+    requestAnimationFrame(animate);
+  }
+}
+
+// ══════════════════════════════════════════
+//  MARKERS
+// ══════════════════════════════════════════
+function createPulseIcon(selected = false) {
+  const color = selected ? '#ff9f40' : '#f0c040';
+  const size = selected ? 18 : 14;
+  const glow = selected ? '0 0 14px #ff9f40' : '0 0 10px #f0c040';
+  const html = `
+    <div style="
+      width:${size}px; height:${size}px;
+      background:${color};
+      border-radius:50%;
+      border: 2px solid rgba(255,255,255,0.5);
+      box-shadow: ${glow};
+      position:relative;
+    ">
+      <div style="
+        position:absolute; top:50%; left:50%;
+        transform: translate(-50%,-50%);
+        width:${size+8}px; height:${size+8}px;
+        border-radius:50%;
+        background: ${color}55;
+        animation: pulse-anim 1.4s ease-out infinite;
+      "></div>
+    </div>
+    <style>
+      @keyframes pulse-anim {
+        0%   { transform: translate(-50%,-50%) scale(1); opacity:0.7; }
+        100% { transform: translate(-50%,-50%) scale(2.2); opacity:0; }
+      }
+    </style>
+  `;
+  return L.divIcon({ html, className: '', iconSize: [size, size], iconAnchor: [size/2, size/2] });
+}
+
+function placeMarkers() {
+  Object.entries(NODES).forEach(([name, latlng]) => {
+    const m = L.marker(latlng, { icon: createPulseIcon(false) })
+      .addTo(map)
+      .bindTooltip(name, { permanent: false, direction: 'top', className: '' });
+
+    m.on('click', () => onNodeClick(name));
+    markers[name] = m;
+  });
+}
+
+function refreshMarkerIcon(name) {
+  const isSelected = selectedNodes.includes(name);
+  markers[name].setIcon(createPulseIcon(isSelected));
+}
+
+// ══════════════════════════════════════════
+//  NODE CLICK LOGIC
+// ══════════════════════════════════════════
+const infoPanel = document.getElementById('info-panel');
+
+function setInfo(msg, cls = '') {
+  infoPanel.className = cls ? `highlight ${cls}` : '';
+  infoPanel.innerHTML = msg;
+}
+
+function onNodeClick(name) {
+  if (selectedNodes.includes(name)) {
+    selectedNodes = selectedNodes.filter(n => n !== name);
+    refreshMarkerIcon(name);
+    setInfo('Click any two nodes to find the optimal route');
+    return;
+  }
+
+  selectedNodes.push(name);
+  refreshMarkerIcon(name);
+
+  if (selectedNodes.length === 1) {
+    setInfo(`📍 <strong>${name}</strong> selected — now click a destination`);
+    return;
+  }
+
+  if (selectedNodes.length === 2) {
+    findAndDrawRoute(selectedNodes[0], selectedNodes[1], congestedEdges, '#4a9eff', false);
+    selectedNodes.forEach(n => refreshMarkerIcon(n));
+  }
+
+  if (selectedNodes.length > 2) {
+    const prev = selectedNodes.shift();
+    refreshMarkerIcon(prev);
+    findAndDrawRoute(selectedNodes[0], selectedNodes[1], congestedEdges, '#4a9eff', false);
+  }
+}
+
+function findAndDrawRoute(src, dst, blocked, color, isRerouted) {
+  const graph = buildGraph(blocked);
+  const result = dijkstra(graph, src, dst);
+
+  if (!result) {
+    setInfo('⚠️ No route found between selected nodes!', '');
+    return;
+  }
+
+  drawRoute(result.path, color, true);
+
+  const distKm = result.dist.toFixed(1);
+  const timeMin = Math.round(result.dist / 0.5); // ~30 km/h avg
+  const hops = result.path.length - 1;
+  const via = result.path.slice(1, -1).join(' → ') || 'Direct';
+
+  if (isRerouted) {
+    setInfo(
+      `🟢 Rerouted: <strong>${src}</strong> → <strong>${dst}</strong><br>
+       Distance: <strong>${distKm}km</strong> | Time: <strong>${timeMin}min</strong> | Hops: <strong>${hops}</strong>`,
+      'rerouted'
+    );
+  } else {
+    markers[src].bindPopup(`
+      <div class="popup-title">🔵 Optimal Route</div>
+      <div class="popup-stat">From: <span>${src}</span></div>
+      <div class="popup-stat">To: <span>${dst}</span></div>
+      <div class="popup-stat">Distance: <span>${distKm} km</span></div>
+      <div class="popup-stat">Time: <span>${timeMin} min</span></div>
+      <div class="popup-stat">Hops: <span>${hops}</span></div>
+      <div class="popup-stat">Via: <span>${via}</span></div>
+    `).openPopup();
+
+    setInfo(
+      `🔵 <strong>${src}</strong> → <strong>${dst}</strong> &nbsp;|&nbsp;
+       Distance: <strong>${distKm}km</strong> &nbsp;|&nbsp;
+       Time: <strong>${timeMin}min</strong> &nbsp;|&nbsp;
+       Hops: <strong>${hops}</strong>`,
+      'highlight'
+    );
+  }
+
+  return { distKm, timeMin };
+}
+
+// ══════════════════════════════════════════
+//  SIMULATE TRAFFIC
+// ══════════════════════════════════════════
+document.getElementById('btn-traffic').addEventListener('click', () => {
+  // Pick 2–3 random edges
+  const shuffled = [...EDGES_DEF].sort(() => Math.random()-0.5);
+  const count = 2 + Math.floor(Math.random() * 2); // 2 or 3
+  congestedEdges = shuffled.slice(0, count).map(([u,v]) => [u,v].sort().join('|'));
+
+  drawBaseGraph();
+  drawCongestedEdges();
+
+  if (selectedNodes.length === 2) {
+    const [src, dst] = selectedNodes;
+
+    // Normal route (may go through congestion)
+    const graphNormal = buildGraph([]);
+    const normalResult = dijkstra(graphNormal, src, dst);
+    const normalTime = normalResult ? Math.round(normalResult.dist / 0.5) : 999;
+
+    // Rerouted (avoids congested)
+    const rerouteData = findAndDrawRoute(src, dst, congestedEdges, '#2ecc71', true);
+
+    if (rerouteData) {
+      const saved = Math.max(0, normalTime - rerouteData.timeMin);
+      setInfo(
+        `🟢 Rerouted! Saved <strong>${saved} minutes</strong> avoiding congestion<br>
+         Distance: <strong>${rerouteData.distKm}km</strong> | Time: <strong>${rerouteData.timeMin}min</strong>`,
+        'rerouted'
+      );
+    }
+  } else {
+    setInfo('🚦 Traffic simulated — click two nodes to see rerouting', '');
+  }
+});
+
+// ══════════════════════════════════════════
+//  RESET
+// ══════════════════════════════════════════
+document.getElementById('btn-reset').addEventListener('click', () => {
+  congestedEdges = [];
+  selectedNodes = [];
+
+  if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
+  congestedLayers.forEach(l => map.removeLayer(l));
+  congestedLayers = [];
+
+  Object.keys(markers).forEach(n => refreshMarkerIcon(n));
+  drawBaseGraph();
+  setInfo('Click any two nodes to find the optimal route');
+
+  // Close any open popups
+  map.closePopup();
+});
+
+// ══════════════════════════════════════════
+//  INIT
+// ══════════════════════════════════════════
+drawBaseGraph();
+placeMarkers();
+setInfo('Click any two nodes to find the optimal route');
+</script>
+</body>
+</html>
